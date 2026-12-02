@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,400;1,500&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
   <link rel="preload" href="assets/img/bg.jpg" as="image">
   <link rel="stylesheet" href="css/style.css">
 
@@ -28,34 +28,35 @@
   </script>
 </head>
 <body class="is-loading">
-  <!-- Постоянный атмосферный фон -->
+  <!-- Постоянный фон: фото героя → туманное поле вышки -->
   <div class="bg" aria-hidden="true">
     <div class="bg__photo"></div>
+    <div class="bg__field"></div>
     <div class="bg__dim"></div>
-    <div class="bg__dust"></div>
-    <div class="bg__grain"></div>
-    <div class="bg__vignette"></div>
     <div class="bg__shade"></div>
   </div>
 
   <canvas id="stage" aria-hidden="true"></canvas>
 
+  <!-- Единая «плёнка» поверх всего: тон, зерно, виньетка — сцена и фото выглядят одним кадром -->
+  <div class="fx" aria-hidden="true"><div class="fx__tone"></div><div class="fx__grain"></div><div class="fx__vignette"></div></div>
+
   <div class="loader" id="loader" aria-hidden="true">
-    <span class="loader__brand">FIMOK</span>
+    <span class="loader__brand">FIMOK<i>.</i></span>
     <span class="loader__bar"><i></i></span>
   </div>
 
   <header class="header" id="header">
-    <a class="logo" href="#top" aria-label="Fimok, наверх"><span>FIMOK</span><i></i></a>
+    <a class="logo" href="#top" aria-label="Fimok, наверх">FIMOK<i>.</i></a>
     <nav class="nav" aria-label="Разделы">
-      <a href="#projects">Проекты</a>
-      <a href="#about">Обо мне</a>
-      <a href="#contact">Связь</a>
+      <a href="#top" data-nav="0">Главная</a>
+      <a href="#tower" data-nav="1">Вышка</a>
+      <a href="#projects" data-nav="2">Проекты</a>
+      <a href="#contact" data-nav="3">Связь</a>
     </nav>
     <div class="header__tools">
-      <button class="chip" id="motionBtn" type="button" hidden>
+      <button class="icon-btn" id="motionBtn" type="button" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M3 9c-1 2-1 4 0 6M21 9c1 2 1 4 0 6"/></svg>
-        <span>Движение</span>
       </button>
       <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Звук включён">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18.2 6.4a8 8 0 0 1 0 11.2"/><path class="x" d="m16 9.5 5 5m0-5-5 5"/></svg>
@@ -63,48 +64,54 @@
     </div>
   </header>
 
+  <!-- Левая рейка: номер раздела и прогресс страницы (как в журнальной вёрстке) -->
+  <aside class="rail" aria-hidden="true">
+    <span class="rail__num" id="railNum">01</span>
+    <span class="rail__line"><i id="railFill"></i></span>
+    <span class="rail__total">04</span>
+  </aside>
+
   <main>
     <section class="hero" id="top">
       <div class="hero__moon-fallback" aria-hidden="true"></div>
+      <span class="hero__ghost" aria-hidden="true">01</span>
       <div class="wrap hero__inner">
+        <p class="eyebrow hero__eyebrow"><span>Fimok</span> Веб-дизайн и разработка</p>
         <h1 class="hero__title" id="heroTitle"></h1>
         <p class="hero__sub" id="heroSub"></p>
-        <button class="cta" id="ctaProjects" type="button">
-          <span class="cta__label"></span>
-          <span class="cta__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>
-        </button>
+        <div class="hero__actions">
+          <button class="btn btn--solid" id="ctaProjects" type="button"><span class="btn__label"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+          <a class="btn btn--line" id="ctaContact" href="#contact"><span class="btn__label"></span></a>
+        </div>
+        <dl class="facts" id="heroFacts"></dl>
       </div>
-      <div class="scroll-cue" aria-hidden="true"><i></i></div>
+      <div class="hero__foot wrap" aria-hidden="true">
+        <span class="progress"><b>01</b><i></i><span>02</span><span>03</span><span>04</span></span>
+        <span class="scroll-cue">Листайте<i></i></span>
+      </div>
     </section>
 
-    <section class="arena" id="projects" aria-labelledby="arenaTitle">
-      <div class="wrap arena__head">
-        <p class="eyebrow" id="arenaEyebrow"></p>
-        <h2 class="arena__title" id="arenaTitle"></h2>
+    <section class="tower" id="tower" aria-labelledby="towerTitle">
+      <div class="tower__pin">
+        <h2 class="sr-only" id="towerTitle">Вышка: обо мне и проекты</h2>
+        <div class="tower__chapters" id="chapters"></div>
+        <ol class="tower__index" id="towerIndex" aria-hidden="true"></ol>
+        <div class="tower__foot">
+          <p class="hint" id="towerHint" aria-live="polite"><span class="hint__dot" aria-hidden="true"></span><span class="hint__text"></span></p>
+          <button class="take-btn" id="takeBtn" type="button" hidden></button>
+        </div>
+        <div class="tower__bar" aria-hidden="true"><i id="towerBar"></i></div>
       </div>
       <div class="grab-zone" id="grabZone" hidden></div>
-      <div class="arena__foot">
-        <p class="hint" id="arenaHint" aria-live="polite"><span class="hint__dot" aria-hidden="true"></span><span class="hint__text"></span></p>
-        <button class="take-btn" id="takeBtn" type="button" hidden></button>
-      </div>
       <div class="sr-only" id="boxKeys"></div>
     </section>
 
-    <section class="plist wrap" aria-labelledby="plistTitle">
-      <p class="eyebrow" id="plistTitle"></p>
+    <section class="plist wrap" id="projects" aria-labelledby="plistTitle">
+      <header class="section-head">
+        <span class="section-head__num">03</span>
+        <h2 class="section-head__title" id="plistTitle"></h2>
+      </header>
       <ol class="plist__items" id="plist"></ol>
-    </section>
-
-    <section class="about" id="about" aria-labelledby="aboutStatement">
-      <div class="wrap">
-        <p class="eyebrow reveal" id="aboutEyebrow"></p>
-        <h2 class="about__statement reveal" id="aboutStatement"></h2>
-        <div class="about__grid">
-          <div class="about__text" id="aboutText"></div>
-          <ol class="disciplines" id="disciplines"></ol>
-        </div>
-        <ul class="principles" id="principles"></ul>
-      </div>
     </section>
 
     <section class="contact" id="contact" aria-labelledby="contactTitle">
@@ -113,7 +120,7 @@
         <h2 class="contact__title reveal" id="contactTitle"></h2>
         <p class="contact__text reveal" id="contactText"></p>
         <div class="contact__actions reveal">
-          <a class="cta cta--solid" id="contactBtn" target="_blank" rel="noopener"><span class="cta__label"></span><span class="cta__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
+          <a class="btn btn--solid" id="contactBtn" target="_blank" rel="noopener"><span class="btn__label"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
           <a class="contact__phone" id="contactPhone" target="_blank" rel="noopener"></a>
         </div>
       </div>
@@ -126,6 +133,9 @@
       <p class="footer__credits" id="credits"></p>
     </div>
   </footer>
+
+  <!-- Прицел дробовика -->
+  <div class="reticle" id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><span class="reticle__label"></span></div>
 
   <!-- Окно проекта -->
   <div class="panel" id="panel" aria-hidden="true">
@@ -141,7 +151,7 @@
         <p class="panel__meta"><span id="panelIndex"></span><span id="panelCategory"></span></p>
         <h3 class="panel__title" id="panelTitle"></h3>
         <p class="panel__desc" id="panelDesc"></p>
-        <a class="cta cta--solid" id="panelLink" target="_blank" rel="noopener"><span class="cta__label">Открыть проект</span><span class="cta__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></span></a>
+        <a class="btn btn--solid" id="panelLink" target="_blank" rel="noopener"><span class="btn__label">Открыть проект</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
       </div>
     </div>
   </div>
