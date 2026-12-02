@@ -86,7 +86,7 @@ export class Tower {
     if (!this.ready || !this.object.visible) return;
     const c = this.cur, g = this.target;
     if (this.snap) { Object.assign(c, g); this.snap = false; }
-    const l = this.stage.quality.reducedMotion ? 14 : 7;
+    const l = this.stage.quality.reducedMotion ? 14 : (this.fast ? 16 : 7);
     c.x = damp(c.x, g.x, l, dt);
     c.y = damp(c.y, g.y, l, dt);
     c.z = damp(c.z, g.z, l, dt);
