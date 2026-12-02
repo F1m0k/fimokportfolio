@@ -83,7 +83,7 @@ export function renderContent() {
 
   // FOOTER
   $('#year').textContent = new Date().getFullYear();
-  $('#credits').innerHTML = '3D-модель вышки: ' + C.credits
+  $('#credits').innerHTML = '3D-модели: ' + C.credits
     .map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a> (${esc(c.author)})`)
     .join(', ') + ', лицензия CC BY 4.0';
 }
