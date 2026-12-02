@@ -136,6 +136,57 @@ export class Audio {
     o.stop(t + 0.32);
   }
 
+  /** Помпа дробовика: два металлических щелчка «клац-клац» (шум через полосовой фильтр). */
+  pump({ volume = 0.5, delay = 0 } = {}) {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx;
+    [0, 0.17].forEach((dt, i) => {
+      const t = ctx.currentTime + delay + dt;
+      const len = 0.06;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let k = 0; k < d.length; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / d.length, 3);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = i ? 2400 : 1500;
+      bp.Q.value = 2.2;
+      const g = ctx.createGain();
+      g.gain.value = volume * (i ? 0.9 : 1);
+      src.connect(bp).connect(g).connect(this.master);
+      src.start(t);
+      // низкий «удар» металла о металл
+      const o = ctx.createOscillator();
+      const og = ctx.createGain();
+      o.frequency.setValueAtTime(i ? 320 : 220, t);
+      o.frequency.exponentialRampToValueAtTime(90, t + 0.05);
+      og.gain.setValueAtTime(volume * 0.5, t);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(og).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.08);
+    });
+  }
+
+  /** Гильза падает: два коротких звонких «динь». */
+  shell({ volume = 0.18, delay = 0.45 } = {}) {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx;
+    [0, 0.11].forEach((dt, i) => {
+      const t = ctx.currentTime + delay + dt;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = i ? 2900 : 3400;
+      g.gain.setValueAtTime(volume * (i ? 0.6 : 1), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.13);
+    });
+  }
+
   dispose() {
     window.removeEventListener('pointerdown', this._unlock, { capture: true });
     window.removeEventListener('keydown', this._unlock, { capture: true });
