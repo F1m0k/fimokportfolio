@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { getGlowTexture, additive } from '../core/assets.js';
+import { getGlowTexture, additive, loadGLTF } from '../core/assets.js';
 import { damp, ease, clamp } from '../utils/math.js';
 
 const _v = new THREE.Vector3();
@@ -224,6 +224,95 @@ export class Shotgun {
     this.flashT = 1;
   }
 
+  /**
+   * Модель «Jolly the Shotgun» заменяет процедурный дробовик, если загрузилась.
+   * Ориентация определяется сама: длинная ось — ствол (+Z), дуло — на тонком конце.
+   * Материал specular-glossiness переводится в металл/шероховатость на лету (один раз).
+   */
+  async loadModel() {
+    try {
+      const gltf = await loadGLTF(CONFIG.assets.shotgun);
+      gltf.scene.updateMatrixWorld(true);
+      let src = null;
+      gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+      const geo = src.geometry.clone();
+      geo.applyMatrix4(src.matrixWorld);
+      geo.computeBoundingBox();
+      const size = geo.boundingBox.getSize(new THREE.Vector3());
+      const c = geo.boundingBox.getCenter(new THREE.Vector3());
+      geo.translate(-c.x, -c.y, -c.z);
+      const axes = ['x', 'y', 'z'].sort((a, b) => size[b] - size[a]);
+      const unit = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+      // строки матрицы: новая X = третья ось, Y = вторая (высота), Z = длинная (ствол)
+      geo.applyMatrix4(new THREE.Matrix4().makeBasis(unit[axes[2]], unit[axes[1]], unit[axes[0]]).transpose());
+      // приклад толще ствола: толстый конец должен оказаться сзади (−Z)
+      const pos = geo.attributes.position;
+      const half = size[axes[0]] / 2;
+      let front = [Infinity, -Infinity], back = [Infinity, -Infinity];
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i), y = pos.getY(i);
+        if (z > half * 0.8) { front[0] = Math.min(front[0], y); front[1] = Math.max(front[1], y); }
+        if (z < -half * 0.8) { back[0] = Math.min(back[0], y); back[1] = Math.max(back[1], y); }
+      }
+      if (front[1] - front[0] > back[1] - back[0]) geo.rotateY(Math.PI);
+      if (CONFIG.scene.shotgun.flipUp) geo.rotateZ(Math.PI);
+      // масштаб и положение как у процедурной модели — вся логика (дуло, гильзы) остаётся прежней
+      const k = this.len / size[axes[0]];
+      geo.scale(k, k, k);
+      geo.translate(0, 0, (this.localBox.max.z + this.localBox.min.z) / 2);
+      geo.computeBoundingBox();
+      // дуло: средняя высота вершин у переднего конца
+      let my = 0, mn = 0;
+      for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > geo.boundingBox.max.z - 0.06) { my += pos.getY(i); mn++; }
+      this.muzzleLocal.set(0, mn ? my / mn : 0, geo.boundingBox.max.z + 0.02);
+      this.flash.position.copy(this.muzzleLocal).add(new THREE.Vector3(0, 0, 0.12));
+      this.glow.position.copy(this.flash.position);
+      this.light.position.copy(this.flash.position);
+
+      const mat = src.material;
+      mat.envMapIntensity = 1.2;
+      const sgIndex = mat.userData?.specGlossTexture;
+      if (sgIndex !== undefined) {
+        const sg = await gltf.parser.getDependency('texture', sgIndex);
+        const img = sg.image;
+        const cv = document.createElement('canvas');
+        cv.width = img.width; cv.height = img.height;
+        const g = cv.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const data = g.getImageData(0, 0, cv.width, cv.height);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+          const spec = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+          const gloss = px[i + 3] / 255;
+          px[i] = 0;
+          px[i + 1] = Math.round((1 - gloss * 0.9) * 255);                       // шероховатость
+          px[i + 2] = Math.round(Math.min(1, Math.max(0, (spec - 0.08) / 0.45)) * 255); // металл
+          px[i + 3] = 255;
+        }
+        g.putImageData(data, 0, 0);
+        const mr = new THREE.CanvasTexture(cv);
+        mr.flipY = false;
+        mat.roughnessMap = mat.metalnessMap = mr;
+        mat.roughness = 1;
+        mat.metalness = 1;
+        sg.dispose();
+        this.mrTex = mr;
+      }
+      mat.needsUpdate = true;
+
+      // убираем процедурные детали, оставляя вспышку и свет
+      [...this.gun.children].forEach((ch) => { if (ch !== this.flash && ch !== this.glow && ch !== this.light) this.gun.remove(ch); });
+      this.model = new THREE.Mesh(geo, mat);
+      this.gun.add(this.model);
+      this.pump = new THREE.Group(); // у модели цевьё не отдельное — «передёргиваем» весь дробовик
+      this.pumpHome = 0;
+      this.localBox = geo.boundingBox.clone();
+      this.modelMats = [mat];
+    } catch (err) {
+      console.warn('[shotgun] модель не загрузилась, остаётся процедурная', err);
+    }
+  }
+
   /** Поза «в руках» и место «в воздухе» задаёт сценарий (зависит от экрана). */
   setAnchors({ held, float }) {
     this.heldPos = held;
@@ -362,6 +451,7 @@ export class Shotgun {
     this.gun.position.set(0, 0, -this.recoil * 0.35);
     this.gun.rotation.set(-this.recoil * 0.55, 0, 0);
     this.pump.position.z = this.pumpHome - this.pumpK * 0.2;
+    if (this.model) { this.model.position.z = -this.pumpK * 0.07; this.model.rotation.z = this.pumpK * 0.18; }
 
     // вспышка
     if (this.flashT < 1) {
@@ -390,5 +480,8 @@ export class Shotgun {
     this.shellGeo.dispose();
     this.brassGeo.dispose();
     this.shells.forEach((s) => this.stage.scene.remove(s.obj));
+    this.model?.geometry.dispose();
+    this.modelMats?.forEach((m) => { m.map?.dispose(); m.normalMap?.dispose(); m.aoMap?.dispose(); m.dispose(); });
+    this.mrTex?.dispose();
   }
 }
