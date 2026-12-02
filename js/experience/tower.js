@@ -7,6 +7,17 @@ const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
 
+// ключевые кадры для ПК: [прогресс, сдвиг по X (доля кадра), опускание основания (доля кадра), глубина, масштаб]
+const DESKTOP_KEYS = [
+  [0.0, 0.0, 0.5, -16, 0.7],    // вдали, в тумане
+  [0.17, 0.2, 0.5, -2.6, 0.76], // вышка целиком
+  [0.36, 0.2, 1.02, -1.2, 1.2], // наезд на будку с фонарём — «Кто я»
+  [0.56, 0.24, 0.62, -2.4, 0.86], // отъезд: коробки кружат — «Что делаю»
+  [0.74, 0.17, 0.8, -1.4, 1.02],  // к опорам и лестнице — «Подход»
+  [0.9, 0.3, 0.43, -4.6, 0.86],   // финал: вышка сбоку
+  [1.0, 0.3, 0.43, -4.6, 0.86],
+];
+
 /**
  * Сценарий секции «Вышка» — всё управляется прокруткой:
  *   0.00–0.17  вышка выплывает из тумана (зум)
@@ -67,6 +78,17 @@ export class TowerExperience {
     const st = this.stage;
     // мировая Y центра закреплённого экрана: пока секция закреплена, он «приклеен» к камере
     this.pinY = -y * st.wpp - (pinTop - y + vh / 2 - st.viewH / 2) * st.wpp;
+    this.camBase = -y * st.wpp;
+  }
+
+  /**
+   * Мировая Y центра закреплённого экрана для объекта на глубине z.
+   * Смещение секции от камеры задано на плоскости z = 0; дальние объекты должны
+   * смещаться меньше (перспектива), иначе, пока секция не закреплена, вышка «всплывает» на первом экране.
+   */
+  anchorY(z) {
+    const camZ = CONFIG.scene.cameraZ;
+    return this.camBase + (this.pinY - this.camBase) * ((camZ - z) / camZ);
   }
 
   _setVar(name, v) {
@@ -103,18 +125,33 @@ export class TowerExperience {
   _towerPose(p) {
     const st = this.stage;
     const por = st.portrait;
-    const a = sm(p / 0.17);
-    const turn = sm((p - 0.12) / 0.68);
-    const f = sm((p - 0.78) / 0.14);
     const tc = CONFIG.scene.tower;
-    const z = lerp(lerp(-16, por ? -2.2 : -2.4, ease.outCubic(a)), por ? -4.2 : -4.6, f);
-    const s = lerp(lerp(0.7, por ? 0.46 : 0.76, a), por ? 0.42 : 0.86, f);
+    const f = sm((p - 0.78) / 0.14);
+    const turn = sm((p - 0.12) / 0.68);
+    // картина Tilt Brush дорисована только с части ракурсов — вращаем в пределах «красивой» дуги
+    const r = -0.6 - 1.5 * turn + f * 0.25;
+    let fx, bf, z, s;
+    if (por) {
+      const a = sm(p / 0.17);
+      z = lerp(lerp(-16, -2.2, ease.outCubic(a)), -4.2, f);
+      s = lerp(lerp(0.7, 0.46, a), 0.42, f);
+      fx = lerp(0, 0.24, f);
+      bf = 0.5;
+    } else {
+      // ПК: «операторская» раскладка — камера подъезжает к разным частям вышки по главам
+      const K = DESKTOP_KEYS;
+      let i = 0;
+      while (i < K.length - 2 && p > K[i + 1][0]) i++;
+      const A = K[i], B = K[i + 1];
+      const k = sm((p - A[0]) / (B[0] - A[0]));
+      fx = lerp(A[1], B[1], k);
+      bf = lerp(A[2], B[2], k);
+      z = lerp(A[3], B[3], k);
+      s = lerp(A[4], B[4], k);
+    }
     const vis = st.visibleAt(z);
-    // смещение — доля ширины кадра на глубине вышки, иначе перспектива «съедает» сдвиг
-    const fx = lerp(lerp(0, por ? 0 : 0.22, sm((p - 0.08) / 0.12)), por ? 0.24 : 0.3, f);
     const x = fx * vis.w;
-    const base = this.pinY - vis.h * (por ? 0.5 : lerp(0.5, 0.43, f)) - (this.exit || 0) * vis.h * 1.8;
-    const r = -0.6 + turn * tc.turns * Math.PI * 2 + f * tc.sideAngle;
+    const base = this.anchorY(z) - vis.h * bf - (this.exit || 0) * vis.h * 1.8;
     return { x, y: base, z, s, r };
   }
 
@@ -152,9 +189,9 @@ export class TowerExperience {
         const row = Math.floor(i / cols);
         const inRow = Math.min(cols, n - row * cols);
         const col = i - row * cols;
-        _b.set((col - (inRow - 1) / 2) * finalSize * 1.6 - st.visW0 * 0.06, this.pinY - st.visH0 * 0.02 - row * finalSize * 1.45, 0.8);
+        _b.set((col - (inRow - 1) / 2) * finalSize * 1.6 - st.visW0 * 0.06, this.anchorY(0.8) - st.visH0 * 0.02 - row * finalSize * 1.45, 0.8);
       } else {
-        _b.set(st.visW0 * 0.1 + (i - (n - 1) / 2) * finalSize * 1.8, this.pinY + (i % 2 ? -0.3 : 0.18) * finalSize + st.visH0 * 0.04, 0.6);
+        _b.set(st.visW0 * 0.1 + (i - (n - 1) / 2) * finalSize * 1.8, this.anchorY(0.6) + (i % 2 ? -0.3 : 0.18) * finalSize + st.visH0 * 0.04, 0.6);
       }
       _a.lerp(_b, f);
       const size = lerp(finalSize * 0.55, finalSize, Math.max(k * 0.6, f));
@@ -168,8 +205,8 @@ export class TowerExperience {
     const st = this.stage;
     const por = st.portrait;
     this.shotgun.setAnchors({
-      float: new THREE.Vector3(por ? -st.visW0 * 0.12 : -st.visW0 * 0.24, this.pinY - st.visH0 * (por ? 0.18 : 0.17), 2.2),
-      held: new THREE.Vector3(por ? st.visW0 * 0.14 : st.visW0 * 0.25, this.pinY - st.visH0 * (por ? 0.3 : 0.25), por ? 4.4 : 3.6),
+      float: new THREE.Vector3(por ? -st.visW0 * 0.12 : -st.visW0 * 0.24, this.anchorY(2.2) - st.visH0 * (por ? 0.18 : 0.17), 2.2),
+      held: new THREE.Vector3(por ? st.visW0 * 0.14 : st.visW0 * 0.25, this.anchorY(por ? 4.4 : 3.6) - st.visH0 * (por ? 0.3 : 0.25), por ? 4.4 : 3.6),
     });
   }
 
