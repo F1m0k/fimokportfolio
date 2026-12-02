@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { loadGLTF, getGlowTexture, additive } from '../core/assets.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp } from '../utils/math.js';
 
 /**
@@ -63,11 +64,71 @@ export class Tower {
       // будка — верхняя треть вышки, чуть смещена от центра диорамы
       this.lamp.position.set(0, this.height * 0.74, 0);
       this.lampGlow.position.copy(this.lamp.position);
+      this.buildEnvironment();
       this.ready = true;
     } catch (err) {
       console.warn('[tower] модель не загрузилась', err);
       this.failed = true;
     }
+  }
+
+  /**
+   * Окружение: земля до горизонта и лес из низкополигональных елей в тумане,
+   * чтобы диорама стояла в мире, а не висела островком. Всё — 2 draw call'а.
+   */
+  buildEnvironment() {
+    const H = this.height;
+    const q = this.stage.quality;
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(H * 9, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1e2520, roughness: 1, metalness: 0 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = H * 0.035;
+    this.object.add(ground);
+
+    // ель: три яруса конусов + ствол, одна геометрия на весь лес
+    const parts = [];
+    const tiers = [[0.42, 0.55, 0.42], [0.33, 0.5, 0.72], [0.22, 0.42, 0.98]];
+    tiers.forEach(([r, h, y]) => { const g = new THREE.ConeGeometry(r, h, 7); g.translate(0, y, 0); parts.push(g); });
+    const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.3, 5);
+    trunk.translate(0, 0.15, 0);
+    parts.push(trunk);
+    const geo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+    parts.forEach((g) => g.dispose());
+    geo.computeVertexNormals();
+    const count = q.tier === 'low' ? 70 : q.tier === 'medium' ? 120 : 170;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, flatShading: true });
+    const trees = new THREE.InstancedMesh(geo, mat, count);
+    const m = new THREE.Matrix4(), qn = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+    const col = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      // лес только позади и по бокам — он не крутится вместе с вышкой и не заслоняет её
+      const a = Math.PI * (1.05 + Math.random() * 0.9);
+      const r = H * (1.6 + Math.pow(Math.random(), 0.8) * 6);
+      pos.set(Math.cos(a) * r * 1.4, H * 0.03, Math.sin(a) * r);
+      const k = H * (0.35 + Math.random() * 0.55) * (r > H * 3 ? 1.3 : 1);
+      sc.set(k * (0.8 + Math.random() * 0.4), k, k * (0.8 + Math.random() * 0.4));
+      qn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28);
+      m.compose(pos, qn, sc);
+      trees.setMatrixAt(i, m);
+      col.setHSL(0.34 + Math.random() * 0.06, 0.3 + Math.random() * 0.15, 0.06 + Math.random() * 0.06);
+      trees.setColorAt(i, col);
+    }
+    this.object.add(trees);
+
+    // низкий туман, плывущий над землёй
+    this.mist = [];
+    for (let i = 0; i < 7; i++) {
+      const sp = new THREE.Sprite(additive(new THREE.SpriteMaterial({ map: getGlowTexture(), color: new THREE.Color('#6d7671'), opacity: 0.16 })));
+      const a = (i / 7) * Math.PI * 2;
+      sp.position.set(Math.cos(a) * H * 1.6, H * 0.12, Math.sin(a) * H * 1.6);
+      sp.scale.set(H * 3.2, H * 0.7, 1);
+      sp.userData.a = a;
+      this.object.add(sp);
+      this.mist.push(sp);
+    }
+    this.env = [ground, trees];
   }
 
   /** Поза от сценария. snap — без инерции (первый кадр, резкий скачок прокрутки). */
@@ -101,6 +162,12 @@ export class Tower {
     this.lamp.distance = this.height * 2.2;
     this.lampGlow.scale.setScalar(this.height * 0.55 * (0.9 + flick * 0.1));
     this.lampGlow.material.opacity = 0.32 * flick * (this.lampOn ?? 1);
+    if (this.mist) this.mist.forEach((sp, i) => {
+      const a = sp.userData.a + t * 0.03;
+      sp.position.x = Math.cos(a) * this.height * 1.6;
+      sp.position.z = Math.sin(a) * this.height * 1.6;
+      sp.material.opacity = 0.12 + Math.sin(t * 0.4 + i) * 0.04;
+    });
     this.object.updateMatrixWorld(true);
   }
 
@@ -112,5 +179,7 @@ export class Tower {
       o.material.dispose();
     });
     this.lampGlow.material.dispose();
+    this.env?.forEach((o) => { o.geometry.dispose(); o.material.dispose(); });
+    this.mist?.forEach((sp) => sp.material.dispose());
   }
 }
