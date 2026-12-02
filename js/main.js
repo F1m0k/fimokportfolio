@@ -157,6 +157,7 @@ async function boot(stage) {
   const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
   later(() => {
     audio.prefetch();
+    shotgun.loadModel().then(() => stage.wake());
     tower.load().then(() => {
       // скомпилировать шейдеры заранее, чтобы при входе в секцию не было рывка
       tower.object.visible = true;

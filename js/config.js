@@ -137,6 +137,11 @@ export const CONFIG = {
 
   credits: [
     {
+      title: 'Jolly the Shotgun',
+      author: 'tsabszy',
+      url: 'https://sketchfab.com/3d-models/jolly-the-shotgun-low-poly-3d-coat-texture-test-7cbc0a5c8e35414a8388b5a1b3a5d5c9',
+    },
+    {
       title: 'Firewatch',
       author: 'jdinutella',
       url: 'https://sketchfab.com/3d-models/firewatch-520ebedc45d947e0b137b371f4412d57',
@@ -145,6 +150,7 @@ export const CONFIG = {
 
   assets: {
     tower: 'assets/models/tower.glb',
+    shotgun: 'assets/models/shotgun.glb',
     sounds: {
       click: 'assets/audio/click.m4a',
       appear: 'assets/audio/blade-appear.m4a',
@@ -183,6 +189,7 @@ export const CONFIG = {
     },
     shotgun: {
       length: 2.1,        // длина дробовика в руках
+      flipUp: false,      // перевернуть модель, если прицел оказался снизу
     },
     boxes: {
       size: 0.95,
