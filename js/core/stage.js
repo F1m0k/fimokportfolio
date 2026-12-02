@@ -48,7 +48,7 @@ export class Stage {
     this._ndc = new THREE.Vector2();
 
     this.shakeAmp = 0;
-    this.visible = { hero: true, arena: false };
+    this.visible = { hero: true, tower: false };
     this.keepAlive = 0; // >0 — кто-то просит рендерить (эффекты)
     this.running = false;
     this.paused = false;
@@ -182,7 +182,7 @@ export class Stage {
     if (this.paused) return false;
     if (this.tweens.active || this.keepAlive > 0 || this.shakeAmp > 0.0005) return true;
     // под открытым окном проекта сцена не видна — не тратим GPU
-    return !this.panelOpen && (this.visible.hero || this.visible.arena);
+    return !this.panelOpen && (this.visible.hero || this.visible.tower);
   }
 
   wake() {
