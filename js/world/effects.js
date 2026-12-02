@@ -105,7 +105,7 @@ export class Effects {
     this.ring.position.copy(center).add(_p.set(0, 0, size * 0.55));
     this.ring.visible = true;
     this.ringT = 0;
-    this.ringSize = size * 1.9;
+    this.ringSize = size * 1.25;
 
     {
       // обломки: части коробки 3×3×3 с разбросом, выбираем доступное количество
