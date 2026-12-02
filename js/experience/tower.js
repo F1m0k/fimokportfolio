@@ -61,6 +61,8 @@ export class TowerExperience {
     const run = Math.max(1, this.secH - vh);
     this.pRaw = clamp((y - this.secTop) / run, 0, 1);
     this.enter = clamp((y - this.secTop + vh) / vh, 0, 1);
+    // выход из секции: вышка опускается в туман, коробки и дробовик растворяются
+    this.exit = clamp((y - (this.secTop + run)) / (vh * 0.45), 0, 1);
     const pinTop = clamp(y, this.secTop, this.secTop + run);
     const st = this.stage;
     // мировая Y центра закреплённого экрана: пока секция закреплена, он «приклеен» к камере
@@ -111,7 +113,7 @@ export class TowerExperience {
     // смещение — доля ширины кадра на глубине вышки, иначе перспектива «съедает» сдвиг
     const fx = lerp(lerp(0, por ? 0 : 0.22, sm((p - 0.08) / 0.12)), por ? 0.24 : 0.3, f);
     const x = fx * vis.w;
-    const base = this.pinY - vis.h * (por ? 0.5 : lerp(0.5, 0.43, f));
+    const base = this.pinY - vis.h * (por ? 0.5 : lerp(0.5, 0.43, f)) - ease.inQuad(this.exit || 0) * vis.h * 1.1;
     const r = -0.6 + turn * tc.turns * Math.PI * 2 + f * tc.sideAngle;
     return { x, y: base, z, s, r };
   }
@@ -156,7 +158,7 @@ export class TowerExperience {
       }
       _a.lerp(_b, f);
       const size = lerp(finalSize * 0.55, finalSize, Math.max(k * 0.6, f));
-      this.boxes.place(b, _a, size, q, f > 0.97);
+      this.boxes.place(b, _a, size, q * (1 - (this.exit || 0)), f > 0.97 && !this.exit);
     }
   }
 
@@ -166,7 +168,7 @@ export class TowerExperience {
     const st = this.stage;
     const por = st.portrait;
     this.shotgun.setAnchors({
-      float: new THREE.Vector3(por ? -st.visW0 * 0.12 : -st.visW0 * 0.24, this.pinY - st.visH0 * (por ? 0.2 : 0.22), 2.2),
+      float: new THREE.Vector3(por ? -st.visW0 * 0.12 : -st.visW0 * 0.24, this.pinY - st.visH0 * (por ? 0.18 : 0.17), 2.2),
       held: new THREE.Vector3(por ? st.visW0 * 0.14 : st.visW0 * 0.25, this.pinY - st.visH0 * (por ? 0.3 : 0.25), por ? 4.4 : 3.6),
     });
   }
@@ -328,7 +330,7 @@ export class TowerExperience {
     if (p > 0.82 && gun.state === 'hidden') { gun.appear(); this.audio.play('appear', { volume: 0.45 }); }
     if (p < 0.76 && gun.state === 'float') gun.hide();
     const inZone = p > 0.79;
-    gun.away = !inZone; // дробовик в руках прячется вне финальной главы и возвращается сам
+    gun.away = !inZone || this.exit > 0.05; // дробовик прячется вне финальной главы и возвращается сам
     // прицеливание
     let lockBox = null;
     if (gun.held && inZone) {
