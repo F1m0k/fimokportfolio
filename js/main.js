@@ -5,20 +5,21 @@ import { Stage } from './core/stage.js';
 import { Input } from './core/input.js';
 import { Moon } from './world/moon.js';
 import { Fireflies } from './world/fireflies.js';
-import { Blade } from './world/blade.js';
+import { Tower } from './world/tower.js';
+import { Shotgun } from './world/shotgun.js';
 import { Boxes } from './world/boxes.js';
 import { Effects } from './world/effects.js';
-import { ProjectsExperience } from './experience/projects.js';
+import { TowerExperience } from './experience/tower.js';
 import { Audio } from './audio/audio.js';
 import { Panel } from './ui/panel.js';
-import { renderContent, initReveal, initHeader, initAnchors, initSoundToggle, initMotionToggle } from './ui/ui.js';
+import { renderContent, initReveal, initScrollUI, initAnchors, initSoundToggle, initMotionToggle } from './ui/ui.js';
 
 const $ = (s) => document.querySelector(s);
 const root = document.documentElement;
 const body = document.body;
 
 renderContent();
-initHeader();
+const scrollUI = initScrollUI();
 
 const quality = detectQuality();
 root.dataset.quality = quality.tier;
@@ -29,15 +30,15 @@ initSoundToggle(audio);
 initAnchors(audio);
 
 const heroEl = $('#top');
-const arenaEl = $('#projects');
+const towerEl = $('#tower');
 const loaderBar = $('.loader__bar i');
 const setProgress = (k) => { loaderBar.style.transform = `scaleX(${Math.max(0.08, Math.min(1, k))})`; };
 setProgress(0.1);
 
 const fontsReady = (document.fonts?.ready || Promise.resolve()).then(() => Promise.all([
-  document.fonts.load("300 40px 'Cormorant Garamond'"),
-  document.fonts.load("italic 400 40px 'Cormorant Garamond'"), document.fonts.load("500 40px 'Cormorant Garamond'"),
-  document.fonts.load("600 20px 'Manrope'"),
+  document.fonts.load("600 40px 'Inter Tight'"),
+  document.fonts.load("700 40px 'Inter Tight'"),
+  document.fonts.load("italic 400 40px 'Playfair Display'"),
 ]).catch(() => {}));
 
 function reveal() {
@@ -46,13 +47,19 @@ function reveal() {
   initReveal();
 }
 
+function scrollToTower() {
+  const y = towerEl.offsetTop;
+  window.scrollTo({ top: y, behavior: quality.reducedMotion ? 'auto' : 'smooth' });
+}
+$('#ctaProjects').addEventListener('click', () => {
+  audio.play('click', { volume: 0.45 });
+  if (root.classList.contains('no-webgl')) document.querySelector('#projects').scrollIntoView({ behavior: 'smooth' });
+  else scrollToTower();
+});
+
 function fallback(reason) {
   console.warn('[fimok] WebGL недоступен, включаю упрощённую версию:', reason);
   root.classList.add('no-webgl');
-  $('#ctaProjects').addEventListener('click', () => {
-    audio.play('click', { volume: 0.4 });
-    document.querySelector('.plist').scrollIntoView({ behavior: 'smooth' });
-  });
   fontsReady.then(reveal);
 }
 
@@ -68,18 +75,20 @@ if (stage) boot(stage);
 async function boot(stage) {
   stage.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fallback('context lost'); });
 
-  // --- свет: тёплый ключевой слева сверху, холодный контровой справа
+  // --- свет. Один источник «луны» слева сверху для всей сцены, тёплая подсветка снизу —
+  // как от светлячков, и туман цвета дымки на обоях: фото и 3D становятся одним кадром.
   const scene = stage.scene;
-  scene.add(new THREE.AmbientLight(0x9aa0aa, 0.06));
-  const key = new THREE.DirectionalLight(0xfff1dc, 2.9);
-  key.position.set(-7, 3, 2.5);
+  scene.fog = new THREE.Fog(new THREE.Color(CONFIG.scene.tower.fog), 11, 30);
+  scene.add(new THREE.HemisphereLight(0xc9d2de, 0x2a2318, 0.55));
+  const key = new THREE.DirectionalLight(0xe8eef8, 2.1);
+  key.position.set(-6, 5, 4);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xaebbd0, 1.1);
-  rim.position.set(6, 2, -5);
+  const rim = new THREE.DirectionalLight(0xaebbd0, 1.2);
+  rim.position.set(6, 3, -6);
   scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xd6a84f, 0.22);
-  fill.position.set(3, -4, 6);
-  scene.add(fill);
+  const warm = new THREE.DirectionalLight(0xd6a84f, 0.45);
+  warm.position.set(2, -5, 5);
+  scene.add(warm);
 
   const input = new Input(stage);
   stage.add(input);
@@ -90,11 +99,12 @@ async function boot(stage) {
   const fireflies = new Fireflies(stage, input, heroEl);
   stage.add(fireflies);
 
-  const blade = new Blade(stage);
-  stage.add(blade);
-  const boxes = new Boxes(stage, arenaEl, CONFIG.projects);
+  const tower = new Tower(stage);
+  stage.add(tower);
+  const boxes = new Boxes(stage, CONFIG.projects);
   stage.add(boxes);
-  scene.add(boxes.lights);
+  const shotgun = new Shotgun(stage);
+  stage.add(shotgun);
   const effects = new Effects(stage, boxes.debrisMat);
   stage.add(effects);
 
@@ -104,51 +114,37 @@ async function boot(stage) {
     audio,
     onClose: () => experience?.onPanelClose(),
   });
-  experience = new ProjectsExperience({
-    stage, blade, boxes, effects, audio, panel, arenaEl,
-    grabZone: $('#grabZone'), hintEl: $('#arenaHint'), takeBtn: $('#takeBtn'), keysEl: $('#boxKeys'),
+  experience = new TowerExperience({
+    stage, tower, boxes, shotgun, effects, audio, panel,
+    sectionEl: towerEl, chaptersEl: $('#chapters'), indexEl: $('#towerIndex'),
+    hintEl: $('#towerHint'), takeBtn: $('#takeBtn'), grabZone: $('#grabZone'),
+    keysEl: $('#boxKeys'), reticleEl: $('#reticle'),
   });
   stage.add(experience);
 
   const relayout = () => {
-    blade.setArena(arenaEl);
-    boxes.layout();
+    experience.measure();
     fireflies.layout();
     moon.resize();
+    scrollUI.measure();
   };
-  // Stage вызывает resize() у каждого модуля; клинку нужна секция
-  blade.resize = () => blade.setArena(arenaEl);
-  relayout();
 
-  // --- видимость секций: рендерим только то, что на экране
+  // --- видимость секций: рендерим и обновляем только то, что на экране
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
-      if (e.target === heroEl) stage.visible.hero = e.isIntersecting;
-      if (e.target === arenaEl) {
-        stage.visible.arena = e.isIntersecting;
-        if (e.intersectionRatio >= 0.45 && body.classList.contains('is-ready')) experience.start();
+      if (e.target === heroEl) {
+        stage.visible.hero = e.isIntersecting;
+        fireflies.object.visible = e.isIntersecting;
+        if (moon.mesh) moon.object.visible = e.isIntersecting;
       }
+      if (e.target === towerEl) stage.visible.tower = e.isIntersecting;
     }
     stage.wake();
-  }, { threshold: [0, 0.45] });
+  }, { threshold: 0 });
   io.observe(heroEl);
-  io.observe(arenaEl);
+  io.observe(towerEl);
 
-  // --- кнопка «Просмотреть проекты»
-  $('#ctaProjects').addEventListener('click', () => {
-    audio.play('click', { volume: 0.45 });
-    const y = arenaEl.getBoundingClientRect().top + window.scrollY;
-    const smooth = !quality.reducedMotion;
-    window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
-    const go = () => experience.start();
-    if (!smooth) go();
-    else if ('onscrollend' in window) {
-      window.addEventListener('scrollend', go, { once: true });
-      setTimeout(go, 1400);
-    } else setTimeout(go, 900);
-  });
-
-  // --- загрузка: Луна запекается сразу, клинок догружается в фоне
+  // --- загрузка: Луна запекается сразу, вышка догружается в фоне
   moon.build();
   setProgress(0.55);
   await Promise.race([fontsReady, new Promise((r) => setTimeout(r, 3000))]);
@@ -158,27 +154,21 @@ async function boot(stage) {
   stage.wake();
   setTimeout(reveal, 180);
 
-  const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
+  const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
   later(() => {
     audio.prefetch();
-    blade.load()
-      .then(() => {
-        blade.setArena(arenaEl);
-        // если пользователь уже долистал до проектов, пока клинок грузился
-        if (experience.pending) experience.start();
-      })
-      .catch((err) => {
-        console.warn('[blade] модель не загрузилась', err);
-        blade.failed = true;
-        if (experience.pending) experience.start();
-      });
+    tower.load().then(() => {
+      // скомпилировать шейдеры заранее, чтобы при входе в секцию не было рывка
+      tower.object.visible = true;
+      boxes.object.visible = true;
+      stage.renderer.compile(scene, stage.camera);
+      stage.wake();
+    });
   });
 
   fontsReady.then(() => { boxes.refreshLabels(); relayout(); });
+  window.addEventListener('load', relayout);
 
-  // ресурсы освобождаются при уходе со страницы
   window.addEventListener('pagehide', (e) => { if (!e.persisted) { stage.dispose(); audio.dispose(); panel.dispose(); } });
-
-  // для отладки производительности: ?debug
-  if (new URLSearchParams(location.search).has('debug')) window.__fimok = { stage, moon, blade, boxes, experience, quality };
+  if (new URLSearchParams(location.search).has('debug')) window.__fimok = { stage, moon, tower, boxes, shotgun, experience, quality, fireflies };
 }
