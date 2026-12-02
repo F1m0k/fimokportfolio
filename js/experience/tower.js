@@ -62,7 +62,7 @@ export class TowerExperience {
     this.pRaw = clamp((y - this.secTop) / run, 0, 1);
     this.enter = clamp((y - this.secTop + vh) / vh, 0, 1);
     // выход из секции: вышка опускается в туман, коробки и дробовик растворяются
-    this.exit = clamp((y - (this.secTop + run)) / (vh * 0.45), 0, 1);
+    this.exit = clamp((y - (this.secTop + run)) / (vh * 0.3), 0, 1);
     const pinTop = clamp(y, this.secTop, this.secTop + run);
     const st = this.stage;
     // мировая Y центра закреплённого экрана: пока секция закреплена, он «приклеен» к камере
@@ -113,7 +113,7 @@ export class TowerExperience {
     // смещение — доля ширины кадра на глубине вышки, иначе перспектива «съедает» сдвиг
     const fx = lerp(lerp(0, por ? 0 : 0.22, sm((p - 0.08) / 0.12)), por ? 0.24 : 0.3, f);
     const x = fx * vis.w;
-    const base = this.pinY - vis.h * (por ? 0.5 : lerp(0.5, 0.43, f)) - ease.inQuad(this.exit || 0) * vis.h * 1.1;
+    const base = this.pinY - vis.h * (por ? 0.5 : lerp(0.5, 0.43, f)) - (this.exit || 0) * vis.h * 1.8;
     const r = -0.6 + turn * tc.turns * Math.PI * 2 + f * tc.sideAngle;
     return { x, y: base, z, s, r };
   }
@@ -158,7 +158,7 @@ export class TowerExperience {
       }
       _a.lerp(_b, f);
       const size = lerp(finalSize * 0.55, finalSize, Math.max(k * 0.6, f));
-      this.boxes.place(b, _a, size, q * (1 - (this.exit || 0)), f > 0.97 && !this.exit);
+      this.boxes.place(b, _a, size, q * clamp(1 - (this.exit || 0) * 2.5, 0, 1), f > 0.97 && !this.exit);
     }
   }
 
@@ -317,6 +317,7 @@ export class TowerExperience {
     const tw = this.tower;
     tw.object.visible = tw.ready;
     if (tw.ready) {
+      tw.fast = this.exit > 0;
       tw.setPose(this._towerPose(p), snap);
       tw.lampOn = sm((p - 0.05) / 0.12);
     }
