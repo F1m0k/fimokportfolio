@@ -7,7 +7,7 @@ import { Bust } from './world/bust.js';
 import { Audio } from './audio/audio.js';
 import {
   renderContent, initReveal, initHeroScroll, initLazyImages, initCardLight, initHeader,
-  initSoundToggle, initUISounds,
+  initSoundToggle, initUISounds, initMarquee,
 } from './ui/ui.js';
 // Луна (./world/moon.js) пока не используется — оставлена для будущих разделов.
 
@@ -29,6 +29,7 @@ initUISounds(audio);
 initHeader();
 initCardLight();
 initLazyImages();
+initMarquee(quality.reducedMotion);
 
 const heroEl = $('#top');
 const pricesEl = $('#prices');
@@ -66,10 +67,10 @@ async function initSmoothScroll() {
 let builderPromise = null;
 let stage = null;
 function getBuilder() {
-  builderPromise ||= import('./builder/builder.js').then(({ Builder }) => new Builder({
+  builderPromise ||= import('./builder/builder.js').then(async ({ Builder, cssReady }) => { await cssReady; return new Builder({
     root: $('#builder'), audio, stage, quality,
     onOpen: () => lenis?.stop(), onClose: () => lenis?.start(),
-  }));
+  }); });
   return builderPromise;
 }
 document.addEventListener('pointerover', (e) => { if (e.target.closest?.('[data-builder]')) getBuilder(); }, { passive: true });
