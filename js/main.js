@@ -3,173 +3,164 @@ import { CONFIG } from './config.js';
 import { detectQuality } from './core/quality.js';
 import { Stage } from './core/stage.js';
 import { Input } from './core/input.js';
-import { Moon } from './world/moon.js';
-import { Fireflies } from './world/fireflies.js';
-import { Tower } from './world/tower.js';
-import { Shotgun } from './world/shotgun.js';
-import { Boxes } from './world/boxes.js';
-import { Effects } from './world/effects.js';
-import { TowerExperience } from './experience/tower.js';
+import { Bust } from './world/bust.js';
 import { Audio } from './audio/audio.js';
-import { Panel } from './ui/panel.js';
-import { renderContent, initReveal, initScrollUI, initAnchors, initSoundToggle, initMotionToggle } from './ui/ui.js';
+import {
+  renderContent, initReveal, initHeroScroll, initLazyImages, initCardLight, initHeader,
+  initSoundToggle, initUISounds,
+} from './ui/ui.js';
+// Луна (./world/moon.js) пока не используется — оставлена для будущих разделов.
 
 const $ = (s) => document.querySelector(s);
 const root = document.documentElement;
 const body = document.body;
+const params = new URLSearchParams(location.search);
 
 renderContent();
-const scrollUI = initScrollUI();
 
 const quality = detectQuality();
 root.dataset.quality = quality.tier;
 if (quality.reducedMotion) root.classList.add('reduced-motion');
+if (params.get('motion') === 'full') root.classList.add('motion-full');
 
 const audio = new Audio();
 initSoundToggle(audio);
-initAnchors(audio);
+initUISounds(audio);
+initHeader();
+initCardLight();
+initLazyImages();
 
 const heroEl = $('#top');
-const towerEl = $('#tower');
-const loaderBar = $('.loader__bar i');
-const setProgress = (k) => { loaderBar.style.transform = `scaleX(${Math.max(0.08, Math.min(1, k))})`; };
-setProgress(0.1);
+const pricesEl = $('#prices');
+initHeroScroll(heroEl);
 
-const fontsReady = (document.fonts?.ready || Promise.resolve()).then(() => Promise.all([
-  document.fonts.load("600 40px 'Inter Tight'"),
-  document.fonts.load("700 40px 'Inter Tight'"),
-  document.fonts.load("italic 400 40px 'Playfair Display'"),
-]).catch(() => {}));
-
-function reveal() {
-  body.classList.remove('is-loading');
-  requestAnimationFrame(() => body.classList.add('is-ready'));
-  initReveal();
+/* ---------- Плавная прокрутка (только мышь/трекпад, без «уменьшения движения») ---------- */
+let lenis = null;
+function scrollToEl(el) {
+  if (lenis) lenis.scrollTo(el, { duration: 1.4 });
+  else el.scrollIntoView({ behavior: quality.reducedMotion ? 'auto' : 'smooth' });
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
+  const id = a.getAttribute('href');
+  const el = id === '#top' ? heroEl : id.length > 1 && document.querySelector(id);
+  if (!el) return;
+  e.preventDefault();
+  if (id === '#top') { lenis ? lenis.scrollTo(0, { duration: 1.4 }) : window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  scrollToEl(el);
+});
+async function initSmoothScroll() {
+  if (quality.reducedMotion || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  try {
+    const { default: Lenis } = await import('https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.mjs');
+    lenis = new Lenis({ lerp: 0.11, wheelMultiplier: 0.95 });
+    const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+  } catch (err) {
+    console.warn('[fimok] плавная прокрутка недоступна', err);
+  }
 }
 
-function scrollToTower() {
-  const y = towerEl.offsetTop;
-  window.scrollTo({ top: y, behavior: quality.reducedMotion ? 'auto' : 'smooth' });
+/* ---------- Конструктор: код подгружается при первом намерении открыть ---------- */
+let builderPromise = null;
+let stage = null;
+function getBuilder() {
+  builderPromise ||= import('./builder/builder.js').then(({ Builder }) => new Builder({
+    root: $('#builder'), audio, stage, quality,
+    onOpen: () => lenis?.stop(), onClose: () => lenis?.start(),
+  }));
+  return builderPromise;
 }
-$('#ctaProjects').addEventListener('click', () => {
-  audio.play('click', { volume: 0.45 });
-  if (root.classList.contains('no-webgl')) document.querySelector('#projects').scrollIntoView({ behavior: 'smooth' });
-  else scrollToTower();
+document.addEventListener('pointerover', (e) => { if (e.target.closest?.('[data-builder]')) getBuilder(); }, { passive: true });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-builder]')) return;
+  e.preventDefault();
+  getBuilder().then((b) => b.open());
 });
 
-function fallback(reason) {
-  console.warn('[fimok] WebGL недоступен, включаю упрощённую версию:', reason);
-  root.classList.add('no-webgl');
-  fontsReady.then(reveal);
-}
+/* ---------- Загрузка: показываем страницу, как только готов шрифт ---------- */
+const fontsReady = (document.fonts?.ready || Promise.resolve()).then(() => Promise.all([
+  document.fonts.load("600 40px 'Inter Tight'"),
+  document.fonts.load("italic 500 40px 'Cormorant Garamond'"),
+]).catch(() => {}));
 
-let stage = null;
+let revealed = false;
+function reveal() {
+  if (revealed) return;
+  revealed = true;
+  body.classList.remove('is-loading');
+  requestAnimationFrame(() => body.classList.add('is-ready'));
+  initReveal(quality.reducedMotion);
+  initSmoothScroll();
+  if (location.hash === '#builder') getBuilder().then((b) => b.open());
+}
+Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(reveal);
+
 try {
   stage = new Stage($('#stage'), quality);
 } catch (err) {
-  fallback(err);
+  console.warn('[fimok] WebGL недоступен, работаю без 3D:', err);
+  root.classList.add('no-webgl');
 }
-
 if (stage) boot(stage);
 
-async function boot(stage) {
-  stage.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fallback('context lost'); });
+function boot(stage) {
+  stage.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); root.classList.add('no-webgl'); });
 
-  // --- свет. Один источник «луны» слева сверху для всей сцены, тёплая подсветка снизу —
-  // как от светлячков, и туман цвета дымки на обоях: фото и 3D становятся одним кадром.
+  // Свет: холодный ключ сверху слева, сапфировый контровой справа сзади,
+  // бледно-голубой контровой слева и «фонарик» у курсора (в Bust)
   const scene = stage.scene;
-  scene.fog = new THREE.Fog(new THREE.Color(CONFIG.scene.tower.fog), 11, 30);
-  scene.add(new THREE.HemisphereLight(0xc9d2de, 0x2a2318, 0.55));
-  const key = new THREE.DirectionalLight(0xe8eef8, 2.1);
-  key.position.set(-6, 5, 4);
-  scene.add(key);
-  const rim = new THREE.DirectionalLight(0xaebbd0, 1.2);
-  rim.position.set(6, 3, -6);
-  scene.add(rim);
-  const warm = new THREE.DirectionalLight(0xd6a84f, 0.45);
-  warm.position.set(2, -5, 5);
-  scene.add(warm);
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x0e1726, 0.18));
+  const key = new THREE.DirectionalLight(0xfff8f0, 2.7);
+  key.position.set(-5, 6, 4);
+  const rim = new THREE.DirectionalLight(new THREE.Color(CONFIG.colors.accent), 7);
+  rim.position.set(4.5, 2.5, -5);
+  const rim2 = new THREE.DirectionalLight(new THREE.Color(CONFIG.colors.accentSoft), 1.4);
+  rim2.position.set(-5, 1.5, -4);
+  scene.add(key, rim, rim2);
 
   const input = new Input(stage);
   stage.add(input);
-  initMotionToggle(input);
 
-  const moon = new Moon(stage, input);
-  stage.add(moon);
-  const fireflies = new Fireflies(stage, input, heroEl);
-  stage.add(fireflies);
+  const bust = new Bust(stage, input, $('#bustAnchor'));
+  stage.add(bust);
+  bust.load();
 
-  const tower = new Tower(stage);
-  stage.add(tower);
-  const boxes = new Boxes(stage, CONFIG.projects);
-  stage.add(boxes);
-  const shotgun = new Shotgun(stage);
-  stage.add(shotgun);
-  const effects = new Effects(stage, boxes.debrisMat);
-  stage.add(effects);
+  // Частицы на блоке цен создаются, только когда до него почти долистали
+  let particles = null;
+  const relayout = () => particles?.layout();
+  const near = new IntersectionObserver(async (entries) => {
+    if (!entries.some((e) => e.isIntersecting) || particles) return;
+    near.disconnect();
+    const { Fireflies } = await import('./world/fireflies.js');
+    particles = new Fireflies(stage, input, pricesEl, { section: 'prices', fill: true, colors: [CONFIG.colors.accent, CONFIG.colors.accentSoft] });
+    particles.object.visible = stage.visible.prices;
+    stage.add(particles);
+    new ResizeObserver(relayout).observe(pricesEl);
+    stage.wake();
+  }, { rootMargin: '900px 0px' });
+  near.observe(pricesEl);
 
-  let experience;
-  const panel = new Panel($('#panel'), {
-    allowPreview: quality.preview,
-    audio,
-    onClose: () => experience?.onPanelClose(),
-  });
-  experience = new TowerExperience({
-    stage, tower, boxes, shotgun, effects, audio, panel,
-    sectionEl: towerEl, chaptersEl: $('#chapters'), indexEl: $('#towerIndex'),
-    hintEl: $('#towerHint'), takeBtn: $('#takeBtn'), grabZone: $('#grabZone'),
-    keysEl: $('#boxKeys'), reticleEl: $('#reticle'),
-  });
-  stage.add(experience);
-
-  const relayout = () => {
-    experience.measure();
-    fireflies.layout();
-    moon.resize();
-    scrollUI.measure();
-  };
-
-  // --- видимость секций: рендерим и обновляем только то, что на экране
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
-      if (e.target === heroEl) {
-        stage.visible.hero = e.isIntersecting;
-        fireflies.object.visible = e.isIntersecting;
-        if (moon.mesh) moon.object.visible = e.isIntersecting;
-      }
-      if (e.target === towerEl) stage.visible.tower = e.isIntersecting;
+      if (e.target === heroEl) { stage.visible.hero = e.isIntersecting; bust.object.visible = e.isIntersecting && bust.ready; }
+      if (e.target === pricesEl) { stage.visible.prices = e.isIntersecting; if (particles) particles.object.visible = e.isIntersecting; }
     }
     stage.wake();
   }, { threshold: 0 });
   io.observe(heroEl);
-  io.observe(towerEl);
+  io.observe(pricesEl);
 
-  // --- загрузка: Луна запекается сразу, вышка догружается в фоне
-  moon.build();
-  setProgress(0.55);
-  await Promise.race([fontsReady, new Promise((r) => setTimeout(r, 3000))]);
-  setProgress(1);
-  boxes.refreshLabels();
-  relayout();
   stage.wake();
-  setTimeout(reveal, 180);
-
-  const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
-  later(() => {
-    audio.prefetch();
-    shotgun.loadModel().then(() => stage.wake());
-    tower.load().then(() => {
-      // скомпилировать шейдеры заранее, чтобы при входе в секцию не было рывка
-      tower.object.visible = true;
-      boxes.object.visible = true;
-      stage.renderer.compile(scene, stage.camera);
-      stage.wake();
-    });
-  });
-
-  fontsReady.then(() => { boxes.refreshLabels(); relayout(); });
+  fontsReady.then(relayout);
   window.addEventListener('load', relayout);
 
-  window.addEventListener('pagehide', (e) => { if (!e.persisted) { stage.dispose(); audio.dispose(); panel.dispose(); } });
-  if (new URLSearchParams(location.search).has('debug')) window.__fimok = { stage, moon, tower, boxes, shotgun, experience, quality, fireflies };
+  window.addEventListener('pagehide', (e) => { if (!e.persisted) { stage.dispose(); audio.dispose(); } });
+  if (params.has('debug')) window.__fimok = { stage, bust, get particles() { return particles; }, getBuilder, quality };
+}
+
+/* ---------- Кэш: сервис-воркер хранит модель, шрифты и библиотеки между визитами ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
