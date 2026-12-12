@@ -80,7 +80,10 @@
       </div>
     </section>
 
-    <div class="marquee" aria-hidden="true"><div class="marquee__track" id="marquee"></div></div>
+    <div class="marquee" id="marquee" aria-hidden="true">
+      <div class="marquee__band marquee__band--back"><div class="marquee__track"></div></div>
+      <div class="marquee__band marquee__band--front"><div class="marquee__track"></div></div>
+    </div>
 
     <!-- Цены -->
     <section class="prices" id="prices" aria-labelledby="pricesTitle">
@@ -139,10 +142,11 @@
         <ol class="steps" id="steps"></ol>
         <button class="icon-btn" type="button" data-close aria-label="Закрыть конструктор"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </header>
+      <div class="builder__moon" id="builderMoon" aria-hidden="true"><span class="builder__ring"></span></div>
       <div class="builder__body">
         <section class="builder__panel" id="panel" aria-live="polite"></section>
         <aside class="builder__preview" aria-label="Пример сайта">
-          <p class="builder__previewLabel">Примерно так будет выглядеть</p>
+          <p class="builder__previewLabel"><span>Так будет выглядеть ваш сайт</span><span class="builder__live"><i></i>живое превью</span></p>
           <div class="mock" id="mock"></div>
         </aside>
       </div>

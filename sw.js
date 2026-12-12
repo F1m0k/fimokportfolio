@@ -5,7 +5,7 @@
  * - Код и страница — сначала из сети (чтобы обновления сайта приходили сразу), из кэша — если сети нет.
  * При замене модели или картинки поменяйте VERSION — старый кэш удалится.
  */
-const VERSION = 'fimok-v2';
+const VERSION = 'fimok-v3';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 
