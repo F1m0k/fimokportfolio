@@ -23,7 +23,13 @@ const WANDER = /* glsl */ `
 `;
 
 export class Fireflies {
-  constructor(stage, input, heroEl) {
+  /**
+   * opts: section — ключ видимости в stage.visible; colors: [основной, светлый]; fill — частицы по всей высоте секции, а не роем снизу.
+   */
+  constructor(stage, input, heroEl, opts = {}) {
+    this.section = opts.section || 'hero';
+    this.fill = !!opts.fill;
+    const colA = opts.colors?.[0] || CONFIG.colors.gold, colB = opts.colors?.[1] || CONFIG.colors.softGold;
     this.stage = stage;
     this.input = input;
     this.heroEl = heroEl;
@@ -51,8 +57,8 @@ export class Fireflies {
       uScale: { value: 1 },
       uPixelRatio: { value: stage.dpr },
       uLight: { value: new THREE.Vector3(-0.6, 0.75, 0.35).normalize() },
-      uGold: { value: new THREE.Color(CONFIG.colors.gold) },
-      uSoft: { value: new THREE.Color(CONFIG.colors.softGold) },
+      uGold: { value: new THREE.Color(colA) },
+      uSoft: { value: new THREE.Color(colB) },
     };
 
     // --- кристаллы: вытянутый октаэдр, instancing
@@ -181,10 +187,10 @@ export class Fireflies {
 
     // --- свет роя: тёплое пятно на траве и «лампа» вокруг кольца у курсора
     this.groundGlow = new THREE.Sprite(additive(new THREE.SpriteMaterial({
-      map: getGlowTexture(), color: new THREE.Color(CONFIG.colors.gold), opacity: 0.16,
+      map: getGlowTexture(), color: new THREE.Color(colA), opacity: 0.16,
     })));
     this.ringGlow = new THREE.Sprite(additive(new THREE.SpriteMaterial({
-      map: getGlowTexture(), color: new THREE.Color(CONFIG.colors.softGold), opacity: 0,
+      map: getGlowTexture(), color: new THREE.Color(colB), opacity: 0,
     })));
     this.groundGlow.renderOrder = -1;
     this.ringGlow.renderOrder = -1;
@@ -199,21 +205,22 @@ export class Fireflies {
     const st = this.stage;
     const heroBottom = this.heroEl.offsetTop + this.heroEl.offsetHeight;
     const yBottom = st.pageToWorldY(heroBottom);
-    const band = st.visH0 * (st.portrait ? 0.22 : 0.26);
+    const band = this.fill ? this.heroEl.offsetHeight * st.wpp : st.visH0 * (st.portrait ? 0.22 : 0.26);
     for (let i = 0; i < this.count; i++) {
       const z = -2.5 + Math.random() * 5;
       const vis = st.visibleAt(z);
       // рой: плотнее к низу и к центру, но по всей ширине
       const g = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
-      const spread = Math.random() < 0.7 ? g * 1.6 : Math.random() - 0.5;
+      const spread = this.fill ? Math.random() - 0.5 : Math.random() < 0.7 ? g * 1.6 : Math.random() - 0.5;
       this.base[i * 3] = spread * vis.w * 1.02;
-      this.base[i * 3 + 1] = yBottom + 0.05 + Math.pow(Math.random(), 2.3) * band * (1 - Math.abs(spread) * 0.6);
+      this.base[i * 3 + 1] = this.fill ? yBottom + Math.random() * band : yBottom + 0.05 + Math.pow(Math.random(), 2.3) * band * (1 - Math.abs(spread) * 0.6);
       this.base[i * 3 + 2] = z;
     }
     this.aBase.needsUpdate = true;
     this.haloGeo.attributes.position.needsUpdate = true;
     this.uniforms.uScale.value = st.viewH / (2 * Math.tan(THREE.MathUtils.degToRad(st.camera.fov / 2)));
 
+    this.groundGlow.visible = !this.fill;
     this.groundGlow.position.set(0, yBottom + band * 0.15, -2);
     this.groundGlow.scale.set(st.visW0 * 1.4, band * 1.6, 1);
   }
@@ -221,7 +228,7 @@ export class Fireflies {
   resize() { this.layout(); }
 
   update(dt, t) {
-    if (!this.stage.visible.hero) return;
+    if (!this.stage.visible[this.section]) return;
     const st = this.stage;
     const u = this.uniforms;
     u.uTime.value = t;
