@@ -1,164 +1,170 @@
 import { CONFIG } from '../config.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const el = (tag, cls, html) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (html != null) n.innerHTML = html;
-  return n;
-};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pad = (n, l = 2) => String(n).padStart(l, '0');
+const fmt = (n) => n.toLocaleString('ru-RU').replace(/ /g, ' ');
+const pad = (n) => String(n).padStart(2, '0');
 
-/** Заполняет страницу текстами из CONFIG. */
+export function waLink(text) {
+  return `https://wa.me/${CONFIG.contact.whatsappNumber}?text=${encodeURIComponent(text)}`;
+}
+
+/** Весь текст страницы — из CONFIG. */
 export function renderContent() {
-  const C = CONFIG;
+  const h = CONFIG.hero;
+  // каждая строка фразы — в своей «маске», строки выезжают снизу по очереди
+  $('#phrases').innerHTML = h.phrases.map((p, i) => `<p class="phrase${i ? '' : ' is-on'}">${p.big.split('<br>').map((l) => `<span class="ln"><span>${l}</span></span>`).join('')}</p>`).join('');
+  $('#heroLead').textContent = h.lead;
+  $('#heroActions').innerHTML = h.buttons.map((b) => b.action
+    ? `<button type="button" class="btn btn--primary" data-${b.action}>${esc(b.label)} <span aria-hidden="true">→</span></button>`
+    : `<a class="btn btn--glass" href="${b.href}">${esc(b.label)}</a>`).join('');
 
-  // HERO
-  const title = $('#heroTitle');
-  title.innerHTML = '';
-  C.hero.titleLines.forEach((l, i) => {
-    const line = el('span', 'line');
-    const inner = el('span', null, esc(l));
-    inner.style.setProperty('--i', i);
-    line.appendChild(inner);
-    title.appendChild(line);
-  });
-  const acc = el('span', 'line');
-  const accInner = el('span', null, `<em>${esc(C.hero.titleAccent)}</em>`);
-  accInner.style.setProperty('--i', C.hero.titleLines.length);
-  acc.appendChild(accInner);
-  title.appendChild(acc);
-  title.setAttribute('aria-label', [...C.hero.titleLines, C.hero.titleAccent].join(' '));
-  $('#heroSub').textContent = C.hero.subtitle;
-  $('#ctaProjects .btn__label').textContent = C.hero.cta;
-  $('#ctaContact .btn__label').textContent = C.hero.ctaSecondary;
-  const facts = $('#heroFacts');
-  facts.innerHTML = C.hero.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('');
+  const words = ['Дизайн', '<em>разработка</em>', '3D и интерактив', '<em>анимации</em>', 'CRM', '<em>поддержка</em>'];
+  const row = `<span>${words.map((w) => `${w}<b></b>`).join('')}</span>`;
+  $('#marquee').innerHTML = row + row;
 
-  // ВЫШКА: главы и правый индекс
-  const ch = $('#chapters');
-  ch.innerHTML = '';
-  const idx = $('#towerIndex');
-  idx.innerHTML = '';
-  C.tower.chapters.forEach((c, i) => {
-    const node = el('article', 'chapter');
-    let html = `<p class="chapter__num"><b>${pad(i + 1)}</b>${esc(c.eyebrow)}</p><h3 class="chapter__title">${c.title}</h3>`;
-    if (c.text) html += `<p class="chapter__text">${esc(c.text)}</p>`;
-    if (c.specs) html += `<dl class="specs">${c.specs.map((s) => `<div><dt>${esc(s.label)}</dt><dd>${esc(s.value)}</dd></div>`).join('')}</dl>`;
-    node.innerHTML = html;
-    ch.appendChild(node);
-    const li = el('li', null, `<span>${esc(c.eyebrow)}</span>${pad(i + 1, 3)}`);
-    idx.appendChild(li);
-  });
-
-  // Список проектов (дублирует коробки: доступность, SEO, телефоны без WebGL)
-  $('#plistTitle').textContent = C.list.title;
-  const list = $('#plist');
-  list.innerHTML = '';
-  C.projects.forEach((p, i) => {
-    const li = el('li', 'plist__item reveal');
-    li.style.setProperty('--d', (i * 0.08).toFixed(2));
-    li.innerHTML = `
-      <a href="${esc(p.url)}" target="_blank" rel="noopener">
-        <span class="plist__num">${pad(i + 1, 3)}</span>
-        <span class="plist__title">${esc(p.title)}</span>
-        <span class="plist__cat">${esc(p.category)}</span>
-        <span class="plist__arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
-      </a>`;
-    list.appendChild(li);
+  // Цены: три пакета + конструктор + сроки
+  const tiers = CONFIG.tiers.map((t, i) => `
+    <article class="card tier${t.featured ? ' tier--featured' : ''} reveal" style="--d:${i * 0.08}">
+      <div class="tier__top"><span class="tier__name"><b>${pad(i + 1)}</b>${esc(t.name)}</span>${t.featured ? '<span class="tier__badge">Чаще выбирают</span>' : ''}</div>
+      <p class="tier__price"><span data-count="${t.price}">${fmt(t.price)}</span><small>₸</small></p>
+      <h3 class="tier__title">${esc(t.title)}</h3>
+      <ul class="tier__list">${t.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+      <a class="btn ${t.featured ? 'btn--primary' : 'btn--glass'}" data-tier="${t.id}" target="_blank" rel="noopener">Заказать <span aria-hidden="true">↗</span></a>
+    </article>`).join('');
+  const steps = CONFIG.builder.steps.slice(0, 6).map((s, i) => `<li><b>${pad(i + 1)}</b>${esc(s.title)}</li>`).join('');
+  $('#tiers').innerHTML = tiers + `
+    <article class="card cta-card reveal">
+      <div>
+        <p class="eyebrow"><i></i>Конструктор</p>
+        <h3 style="margin-top:18px">Не подошёл пакет?<br>Соберите <em>свой</em> сайт.</h3>
+        <p>Тип, стиль, функции, цвета, сервер и CRM — пример меняется на глазах, а цена считается сразу.</p>
+        <button class="btn btn--primary" type="button" data-builder>Открыть конструктор <span aria-hidden="true">→</span></button>
+      </div>
+      <ol class="cta-card__steps">${steps}</ol>
+    </article>
+    <article class="card info-card reveal" style="--d:.08">
+      <p class="eyebrow"><i></i>Сроки</p>
+      <p class="info-card__num">3–14<small>дней</small></p>
+      <p>От лендинга за несколько дней до многостраничного сайта с CRM — за две недели. Правки до запуска включены.</p>
+    </article>`;
+  $('#tiers').querySelectorAll('[data-tier]').forEach((a) => {
+    const t = CONFIG.tiers.find((x) => x.id === a.dataset.tier);
+    a.href = waLink(`Здравствуйте! Интересует пакет «${t.name}» за ${fmt(t.price)} ₸: ${t.title.toLowerCase()}.`);
   });
 
-  // CONTACT
-  const K = C.contact;
-  $('#contactEyebrow').textContent = K.eyebrow;
-  $('#contactTitle').innerHTML = K.title;
-  $('#contactText').textContent = K.text;
-  const btn = $('#contactBtn');
-  btn.href = K.whatsappUrl;
-  btn.querySelector('.btn__label').textContent = K.button;
-  const phone = $('#contactPhone');
-  phone.href = K.whatsappUrl;
-  phone.textContent = K.whatsapp;
+  // Работы: превью-картинки грузятся, только когда до них долистали
+  $('#worksList').innerHTML = CONFIG.works.map((w, i) => `
+    <article class="card work reveal">
+      <a class="work__media" href="${w.url}" target="_blank" rel="noopener" aria-label="Открыть ${esc(w.title)}" tabindex="-1">
+        <div class="work__bar"><i></i><i></i><i></i><span>${esc(new URL(w.url).host)}</span></div>
+        <img data-src="${w.image}" alt="Главная страница сайта ${esc(w.title)}" width="1280" height="800" decoding="async">
+      </a>
+      <div class="work__body">
+        <span class="work__num">${pad(i + 1)} / ${pad(CONFIG.works.length)}</span>
+        <h3 class="work__title">${esc(w.title)}</h3>
+        <span class="work__cat">${esc(w.category)}</span>
+        <p class="work__text">${esc(w.text)}</p>
+        <a class="btn btn--glass" href="${w.url}" target="_blank" rel="noopener">Открыть сайт <span aria-hidden="true">↗</span></a>
+      </div>
+    </article>`).join('');
 
-  // FOOTER
+  $('#waBtn').href = waLink('Здравствуйте! Хочу обсудить сайт.');
+  $('#waPhone').textContent = `WhatsApp · ${CONFIG.contact.whatsapp}`;
   $('#year').textContent = new Date().getFullYear();
-  $('#credits').innerHTML = '3D-модели: ' + C.credits
-    .map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a> (${esc(c.author)})`)
-    .join(', ') + ', лицензия CC BY 4.0';
+  $('#credits').innerHTML = '3D: ' + CONFIG.credits.map((c) => `<a href="${c.url}" target="_blank" rel="noopener">${esc(c.title)}</a> — ${esc(c.author)}`).join(', ') + ' · CC BY 4.0';
 }
 
-/** Появление блоков при прокрутке. */
-export function initReveal() {
-  const items = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window)) { items.forEach((i) => i.classList.add('is-in')); return; }
+/** Ленивая подгрузка картинок работ — за 600px до экрана. */
+export function initLazyImages() {
   const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
-    });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
-  items.forEach((i) => io.observe(i));
-}
-
-/**
- * Прокрутка: шапка, затемнение фона, рейка слева и активный пункт меню.
- * Всё в одном rAF, без чтения layout на каждом событии.
- */
-export function initScrollUI() {
-  const root = document.documentElement;
-  const header = $('#header');
-  const railNum = $('#railNum');
-  const navLinks = [...document.querySelectorAll('.nav a')];
-  const sections = ['#top', '#tower', '#projects', '#contact'].map((s) => $(s));
-  let marks = [];
-  const measure = () => { marks = sections.map((s) => s.offsetTop); };
-  measure();
-  window.addEventListener('resize', measure);
-  window.addEventListener('load', measure);
-
-  let last = window.scrollY;
-  let ticking = false;
-  let active = -1;
-  const update = () => {
-    ticking = false;
-    const y = window.scrollY;
-    const vh = window.innerHeight;
-    const max = Math.max(1, document.documentElement.scrollHeight - vh);
-    header.classList.toggle('is-scrolled', y > 40);
-    header.classList.toggle('is-hidden', y > last + 4 && y > vh * 0.6);
-    if (y < last - 4) header.classList.remove('is-hidden');
-    last = y;
-    root.style.setProperty('--page-p', (y / max).toFixed(4));
-    // фото героя приглушается за пределами первого экрана и сцены вышки
-    const towerEnd = marks[1] + sections[1].offsetHeight - vh;
-    const dim = y < towerEnd ? 0 : Math.min(1, (y - towerEnd) / (vh * 0.8));
-    root.style.setProperty('--bg-dim', dim.toFixed(3));
-    let a = 0;
-    marks.forEach((m, i) => { if (y >= m - vh * 0.4) a = i; });
-    if (a !== active) {
-      active = a;
-      railNum.textContent = String(a + 1).padStart(2, '0');
-      navLinks.forEach((l, i) => l.classList.toggle('is-active', i === a));
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      const img = e.target;
+      img.addEventListener('load', () => img.classList.add('is-loaded'), { once: true });
+      img.src = img.dataset.src;
     }
-  };
-  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
-  update();
-  return { measure };
+  }, { rootMargin: '600px 0px' });
+  document.querySelectorAll('img[data-src]').forEach((i) => io.observe(i));
 }
 
-/** Плавная прокрутка якорей. */
-export function initAnchors(audio) {
-  document.querySelectorAll('a[href^="#"]').forEach((a) => {
-    a.addEventListener('click', (e) => {
-      const id = a.getAttribute('href');
-      const target = id === '#top' ? document.body : document.querySelector(id);
-      if (!target) return;
-      e.preventDefault();
-      audio?.play('click', { volume: 0.4 });
-      const y = id === '#top' ? 0 : target.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+/** Первый экран закреплён: фразы сменяются по мере прокрутки. */
+export function initHeroScroll(heroEl) {
+  const phrases = [...document.querySelectorAll('.phrase')];
+  const bar = $('#heroBar');
+  const count = $('#heroCount');
+  let cur = 0, raf = 0;
+  const update = () => {
+    raf = 0;
+    const range = heroEl.offsetHeight - window.innerHeight;
+    const p = Math.min(1, Math.max(0, window.scrollY / Math.max(1, range)));
+    bar.style.setProperty('--hero-p', p.toFixed(3));
+    const idx = Math.min(phrases.length - 1, Math.floor(p * phrases.length * 0.999));
+    if (idx === cur) return;
+    cur = idx;
+    phrases.forEach((el, i) => {
+      el.classList.toggle('is-on', i === idx);
+      el.classList.toggle('is-past', i < idx);
     });
-  });
+    count.textContent = `${pad(idx + 1)} — ${pad(phrases.length)}`;
+  };
+  window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
+  update();
+}
+
+/** Появление блоков при прокрутке + счётчики цен. */
+export function initReveal(reducedMotion) {
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      e.target.classList.add('is-in');
+      io.unobserve(e.target);
+      e.target.querySelectorAll('[data-count]').forEach((el) => countUp(el, +el.dataset.count, reducedMotion));
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+}
+
+function countUp(el, to, instant) {
+  if (instant) return;
+  const t0 = performance.now(), dur = 1400;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 4);
+    el.textContent = fmt(Math.round((to * e) / 100) * 100);
+    if (k < 1) requestAnimationFrame(step);
+    else el.textContent = fmt(to);
+  };
+  requestAnimationFrame(step);
+}
+
+/** Свет за курсором внутри карточек. */
+export function initCardLight() {
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.addEventListener('pointermove', (e) => {
+    const c = e.target.closest?.('.card');
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    c.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, { passive: true });
+}
+
+/** Шапка прячется при прокрутке вниз и возвращается при прокрутке вверх. */
+export function initHeader() {
+  const el = $('#header');
+  let last = window.scrollY, raf = 0;
+  window.addEventListener('scroll', () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 6) return;
+      el.classList.toggle('is-hidden', y > last && y > window.innerHeight * 0.8);
+      last = y;
+    });
+  }, { passive: true });
 }
 
 export function initSoundToggle(audio) {
@@ -168,27 +174,18 @@ export function initSoundToggle(audio) {
     btn.setAttribute('aria-label', audio.enabled ? 'Звук включён' : 'Звук выключен');
   };
   sync();
-  btn.addEventListener('click', () => {
-    audio.setEnabled(!audio.enabled);
-    sync();
-    audio.play('click', { volume: 0.4 });
-  });
+  btn.addEventListener('click', () => { audio.setEnabled(!audio.enabled); sync(); audio.click(); });
 }
 
-export function initMotionToggle(input) {
-  const btn = $('#motionBtn');
-  if (!input.supportsGyro) return;
-  btn.hidden = false;
-  btn.setAttribute('aria-pressed', 'false');
-  btn.setAttribute('aria-label', 'Управлять сценой наклоном телефона');
-  btn.addEventListener('click', async () => {
-    if (input.gyro.active) {
-      input.disableGyro();
-      btn.setAttribute('aria-pressed', 'false');
-      return;
-    }
-    const ok = await input.enableGyro();
-    btn.setAttribute('aria-pressed', String(ok));
-    if (!ok) btn.hidden = true;
+/** Звуки интерфейса: мягкий тик на наведение, клик на нажатие. */
+export function initUISounds(audio) {
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  document.addEventListener('pointerover', (e) => {
+    if (!fine) return;
+    const t = e.target.closest?.('.btn, .nav a, .icon-btn, .steps button');
+    if (t && !t.contains(e.relatedTarget)) audio.tick();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.btn:not(#nextBtn):not(#prevBtn), .nav a, a[href^="#"]')) audio.click();
   });
 }
