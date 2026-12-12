@@ -4,6 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => n.toLocaleString('ru-RU').replace(/ /g, ' ');
 const pad = (n) => String(n).padStart(2, '0');
+const arrow = (cls = '') => `<span class="arrow ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span>`;
 
 export function waLink(text) {
   return `https://wa.me/${CONFIG.contact.whatsappNumber}?text=${encodeURIComponent(text)}`;
@@ -21,25 +22,29 @@ export function renderContent() {
 
   const words = ['Дизайн', '<em>разработка</em>', '3D и интерактив', '<em>анимации</em>', 'CRM', '<em>поддержка</em>'];
   const row = `<span>${words.map((w) => `${w}<b></b>`).join('')}</span>`;
-  $('#marquee').innerHTML = row + row;
+  const back = `<span>${['Лендинги', 'Многостраничники', 'Бенто', 'Жидкое стекло', 'WhatsApp', 'Под ключ'].map((w) => `${w}<b></b>`).join('')}</span>`;
+  const [bk, fr] = document.querySelectorAll('#marquee .marquee__track');
+  bk.innerHTML = back.repeat(4);
+  fr.innerHTML = row.repeat(4);
 
   // Цены: три пакета + конструктор + сроки
   const tiers = CONFIG.tiers.map((t, i) => `
-    <article class="card tier${t.featured ? ' tier--featured' : ''} reveal" style="--d:${i * 0.08}">
+    <article class="card tier is-link${t.featured ? ' tier--featured' : ''} reveal" style="--d:${i * 0.08}">
       <div class="tier__top"><span class="tier__name"><b>${pad(i + 1)}</b>${esc(t.name)}</span>${t.featured ? '<span class="tier__badge">Чаще выбирают</span>' : ''}</div>
-      <p class="tier__price"><span data-count="${t.price}">${fmt(t.price)}</span><small>₸</small></p>
+      <div class="tier__priceRow"><p class="tier__price"><span data-count="${t.price}">${fmt(t.price)}</span><small>₸</small></p>${arrow(t.featured ? 'arrow--accent' : '')}</div>
       <h3 class="tier__title">${esc(t.title)}</h3>
       <ul class="tier__list">${t.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
-      <a class="btn ${t.featured ? 'btn--primary' : 'btn--glass'}" data-tier="${t.id}" target="_blank" rel="noopener">Заказать <span aria-hidden="true">↗</span></a>
+      <a class="card__link" data-tier="${t.id}" target="_blank" rel="noopener" aria-label="Заказать пакет «${esc(t.name)}» в WhatsApp"></a>
     </article>`).join('');
   const steps = CONFIG.builder.steps.slice(0, 6).map((s, i) => `<li><b>${pad(i + 1)}</b>${esc(s.title)}</li>`).join('');
   $('#tiers').innerHTML = tiers + `
-    <article class="card cta-card reveal">
+    <article class="card cta-card is-link reveal">
+      <button class="card__link" type="button" data-builder aria-label="Открыть конструктор сайта"></button>
       <div>
         <p class="eyebrow"><i></i>Конструктор</p>
         <h3 style="margin-top:18px">Не подошёл пакет?<br>Соберите <em>свой</em> сайт.</h3>
         <p>Тип, стиль, функции, цвета, сервер и CRM — пример меняется на глазах, а цена считается сразу.</p>
-        <button class="btn btn--primary" type="button" data-builder>Открыть конструктор <span aria-hidden="true">→</span></button>
+        <span class="cta-card__go">Открыть конструктор ${arrow('arrow--accent')}</span>
       </div>
       <ol class="cta-card__steps">${steps}</ol>
     </article>
@@ -55,17 +60,17 @@ export function renderContent() {
 
   // Работы: превью-картинки грузятся, только когда до них долистали
   $('#worksList').innerHTML = CONFIG.works.map((w, i) => `
-    <article class="card work reveal">
-      <a class="work__media" href="${w.url}" target="_blank" rel="noopener" aria-label="Открыть ${esc(w.title)}" tabindex="-1">
+    <article class="card work is-link reveal">
+      <a class="card__link" href="${w.url}" target="_blank" rel="noopener" aria-label="Открыть сайт ${esc(w.title)}"></a>
+      <div class="work__media">
         <div class="work__bar"><i></i><i></i><i></i><span>${esc(new URL(w.url).host)}</span></div>
         <img data-src="${w.image}" alt="Главная страница сайта ${esc(w.title)}" width="1280" height="800" decoding="async">
-      </a>
+      </div>
       <div class="work__body">
-        <span class="work__num">${pad(i + 1)} / ${pad(CONFIG.works.length)}</span>
+        <div class="work__top"><span class="work__num">${pad(i + 1)} / ${pad(CONFIG.works.length)}</span>${arrow()}</div>
         <h3 class="work__title">${esc(w.title)}</h3>
         <span class="work__cat">${esc(w.category)}</span>
         <p class="work__text">${esc(w.text)}</p>
-        <a class="btn btn--glass" href="${w.url}" target="_blank" rel="noopener">Открыть сайт <span aria-hidden="true">↗</span></a>
       </div>
     </article>`).join('');
 
@@ -87,6 +92,42 @@ export function initLazyImages() {
     }
   }, { rootMargin: '600px 0px' });
   document.querySelectorAll('img[data-src]').forEach((i) => io.observe(i));
+}
+
+/**
+ * Лента «Дизайн · разработка…»: плавно едет всегда, от прокрутки ускоряется
+ * и разворачивается по направлению скролла. Считается, только пока видна.
+ */
+export function initMarquee(reducedMotion) {
+  const el = $('#marquee');
+  const tracks = [...el.querySelectorAll('.marquee__track')];
+  const w = tracks.map((t) => t.firstElementChild.offsetWidth);
+  const x = [0, 0];
+  let vis = false, raf = 0, last = 0, lastY = window.scrollY, boost = 0, dir = 1;
+  const base = reducedMotion ? 22 : 46; // px/s
+  const frame = (now) => {
+    raf = vis ? requestAnimationFrame(frame) : 0;
+    const dt = Math.min(0.05, (now - (last || now)) / 1000);
+    last = now;
+    const y = window.scrollY, dy = y - lastY;
+    lastY = y;
+    if (!reducedMotion && dy) { boost = Math.min(14, boost + Math.abs(dy) * 0.05); dir = dy > 0 ? 1 : -1; }
+    boost *= Math.pow(0.04, dt);
+    const v = base * (1 + boost) * dir * dt;
+    tracks.forEach((t, i) => {
+      const width = w[i] || t.firstElementChild.offsetWidth || 1;
+      x[i] = (x[i] + (i ? -v : v * 0.7)) % width;
+      if (x[i] > 0) x[i] -= width;
+      t.style.transform = `translate3d(${x[i].toFixed(2)}px,0,0)`;
+    });
+  };
+  new IntersectionObserver(([e]) => {
+    vis = e.isIntersecting;
+    if (vis && !raf) { last = 0; lastY = window.scrollY; raf = requestAnimationFrame(frame); }
+  }).observe(el);
+  const measure = () => tracks.forEach((t, i) => (w[i] = t.firstElementChild.offsetWidth));
+  addEventListener('resize', measure);
+  document.fonts?.ready.then(measure);
 }
 
 /** Первый экран закреплён: фразы сменяются по мере прокрутки. */
@@ -182,10 +223,10 @@ export function initUISounds(audio) {
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
   document.addEventListener('pointerover', (e) => {
     if (!fine) return;
-    const t = e.target.closest?.('.btn, .nav a, .icon-btn, .steps button');
+    const t = e.target.closest?.('.btn, .nav a, .icon-btn, .steps button, .card__link');
     if (t && !t.contains(e.relatedTarget)) audio.tick();
   });
   document.addEventListener('click', (e) => {
-    if (e.target.closest('.btn:not(#nextBtn):not(#prevBtn), .nav a, a[href^="#"]')) audio.click();
+    if (e.target.closest('.btn:not(#nextBtn):not(#prevBtn), .nav a, a[href^="#"], .card__link')) audio.click();
   });
 }
